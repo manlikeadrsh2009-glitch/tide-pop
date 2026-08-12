@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Tide Pop</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0E3A34">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Nunito:wght@400;600;800&display=swap');
+
+  :root{
+    --tide-deep: #0E3A34;
+    --tide-mid: #14504A;
+    --foam: #7FD8C4;
+    --sand: #F3E6C9;
+    --coral: #FF8A65;
+    --pearl: #FFF3D6;
+    --ink: #0A2723;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: var(--ink);
+    font-family: 'Nunito', sans-serif;
+    touch-action: manipulation;
+    user-select: none;
+  }
+
+  #stage {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(ellipse at 50% 0%, var(--tide-mid) 0%, var(--tide-deep) 55%, var(--ink) 100%);
+    overflow: hidden;
+  }
+
+  /* ambient light rays */
+  .ray {
+    position: absolute;
+    top: -10%;
+    width: 140px;
+    height: 130%;
+    background: linear-gradient(to bottom, rgba(255,255,255,0.06), rgba(255,255,255,0));
+    transform: rotate(8deg);
+    pointer-events: none;
+  }
+  .ray:nth-child(1){ left: 8%; }
+  .ray:nth-child(2){ left: 38%; width: 90px; transform: rotate(-6deg);}
+  .ray:nth-child(3){ left: 70%; width: 110px; transform: rotate(10deg);}
+
+  /* HUD */
+  #hud {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    padding: 18px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    z-index: 20;
+    pointer-events: none;
+  }
+
+  #score-wrap { color: var(--sand); }
+  #score {
+    font-family: 'Baloo 2', sans-serif;
+    font-weight: 800;
+    font-size: 42px;
+    line-height: 1;
+    letter-spacing: 0.5px;
+    text-shadow: 0 2px 12px rgba(0,0,0,0.35);
+    transition: transform 0.15s ease;
+  }
+  #score.bump { transform: scale(1.18); }
+  #score-label {
+    font-size: 12px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    opacity: 0.65;
+    margin-top: 2px;
+  }
+
+  #combo {
+    font-family: 'Baloo 2', sans-serif;
+    font-weight: 700;
+    font-size: 15px;
+    color: var(--coral);
+    height: 18px;
+    margin-top: 4px;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+  #combo.show { opacity: 1; }
+
+  /* jar */
+  #jar-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    color: var(--sand);
+  }
+  #jar {
+    width: 54px;
+    height: 68px;
+    border: 3px solid var(--sand);
+    border-top: none;
+    border-radius: 0 0 14px 14px;
+    position: relative;
+    overflow: hidden;
+    background: rgba(255,255,255,0.04);
+  }
+  #jar::before{
+    content:'';
+    position:absolute;
+    top:-3px; left:-9px;
+    width: 70px;
+    height: 6px;
+    background: var(--sand);
+    border-radius: 3px;
+  }
+  #jar-fill {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 0%;
+    background: linear-gradient(180deg, var(--foam), var(--coral));
+    transition: height 0.5s cubic-bezier(.2,.9,.3,1.3);
+  }
+  #jar-label {
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    opacity: 0.65;
+    margin-top: 6px;
+  }
+
+  /* bubbles */
+  .bubble {
+    position: absolute;
+    border-radius: 50%;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 32% 28%, rgba(255,255,255,0.85), rgba(127,216,196,0.15) 60%, rgba(127,216,196,0.05) 100%);
+    border: 1.5px solid rgba(255,255,255,0.35);
+    box-shadow: 0 0 18px rgba(127,216,196,0.25), inset 0 0 12px rgba(255,255,255,0.2);
+    will-change: transform, top, opacity;
+    z-index: 10;
+  }
+  .bubble.pearl {
+    background: radial-gradient(circle at 32% 28%, rgba(255,255,255,0.95), rgba(255,211,140,0.35) 60%, rgba(255,138,101,0.15) 100%);
+    border-color: rgba(255,243,214,0.6);
+    box-shadow: 0 0 26px rgba(255,180,120,0.45), inset 0 0 14px rgba(255,255,255,0.3);
+  }
+
+  .particle {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 15;
+  }
+
+  /* welcome + break overlays */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(10,39,35,0.86);
+    backdrop-filter: blur(3px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 40;
+    opacity: 1;
+    transition: opacity 0.35s ease;
+  }
+  .overlay.hidden { opacity: 0; pointer-events: none; }
+
+  .card {
+    background: var(--sand);
+    color: var(--ink);
+    border-radius: 24px;
+    padding: 36px 32px;
+    max-width: 340px;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+  }
+  .card h1, .card h2 {
+    font-family: 'Baloo 2', sans-serif;
+    font-weight: 800;
+    margin: 0 0 8px;
+    color: var(--tide-deep);
+  }
+  .card h1 { font-size: 30px; }
+  .card h2 { font-size: 24px; }
+  .card p { font-size: 15px; line-height: 1.5; margin: 0 0 22px; opacity: 0.85; }
+
+  .btn {
+    font-family: 'Nunito', sans-serif;
+    font-weight: 800;
+    font-size: 15px;
+    padding: 13px 22px;
+    border-radius: 14px;
+    border: none;
+    cursor: pointer;
+    width: 100%;
+    margin-bottom: 10px;
+    transition: transform 0.12s ease;
+  }
+  .btn:active { transform: scale(0.96); }
+  .btn-primary { background: var(--coral); color: white; }
+  .btn-ghost { background: transparent; color: var(--tide-deep); font-weight: 700; text-decoration: underline; }
+
+  #stat-line {
+    font-family: 'Baloo 2', sans-serif;
+    font-size: 15px;
+    color: var(--tide-mid);
+    margin-bottom: 18px;
+    font-weight: 700;
+  }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <div class="ray"></div><div class="ray"></div><div class="ray"></div>
+
+  <div id="hud">
+    <div id="score-wrap">
+      <div id="score">0</div>
+      <div id="score-label">shells</div>
+      <div id="combo">Nice streak!</div>
+    </div>
+    <div id="jar-wrap">
+      <div id="jar"><div id="jar-fill"></div></div>
+      <div id="jar-label">jar</div>
+    </div>
+  </div>
+
+  <div class="overlay" id="welcome">
+    <div class="card">
+      <h1>Tide Pop 🫧</h1>
+      <p>Bubbles drift up from the tide. Tap them before they float away. Gold pearls are worth more. That's it — that's the whole game.</p>
+      <button class="btn btn-primary" id="start-btn">Start popping</button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="break">
+    <div class="card">
+      <h2>Nice collecting 🐚</h2>
+      <div id="stat-line"></div>
+      <p>You've been popping for a few minutes — good spot to stretch, sip some water, or look at something 20 feet away for 20 seconds.</p>
+      <button class="btn btn-primary" id="continue-btn">Keep playing</button>
+      <button class="btn btn-ghost" id="stop-btn">I'm good, stop here</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const stage = document.getElementById('stage');
+  const scoreEl = document.getElementById('score');
+  const comboEl = document.getElementById('combo');
+  const jarFill = document.getElementById('jar-fill');
+  const welcome = document.getElementById('welcome');
+  const breakOverlay = document.getElementById('break');
+  const statLine = document.getElementById('stat-line');
+
+  let score = 0;
+  let combo = 0;
+  let comboTimer = null;
+  let running = false;
+  let spawnTimer = null;
+  let sessionStart = null;
+  let breakShown = false;
+  const JAR_MAX = 40; // shells to fill jar visually (loops)
+
+  const W = () => stage.clientWidth;
+  const H = () => stage.clientHeight;
+
+  function rand(min, max){ return Math.random() * (max - min) + min; }
+
+  function updateScore(delta){
+    score += delta;
+    scoreEl.textContent = score;
+    scoreEl.classList.remove('bump');
+    void scoreEl.offsetWidth;
+    scoreEl.classList.add('bump');
+    const fillPct = ((score % JAR_MAX) / JAR_MAX) * 100;
+    jarFill.style.height = fillPct + '%';
+  }
+
+  function showCombo(){
+    if (combo >= 3){
+      comboEl.textContent = combo >= 8 ? `🔥 ${combo} in a row!` : `${combo} streak!`;
+      comboEl.classList.add('show');
+    }
+    clearTimeout(comboTimer);
+    comboTimer = setTimeout(() => {
+      comboEl.classList.remove('show');
+      combo = 0;
+    }, 1600);
+  }
+
+  function burst(x, y, color){
+    const count = 10;
+    for (let i = 0; i < count; i++){
+      const p = document.createElement('div');
+      p.className = 'particle';
+      const size = rand(4, 9);
+      p.style.width = size + 'px';
+      p.style.height = size + 'px';
+      p.style.left = x + 'px';
+      p.style.top = y + 'px';
+      p.style.background = color;
+      p.style.opacity = '0.9';
+      stage.appendChild(p);
+
+      const angle = (Math.PI * 2 * i) / count + rand(-0.2, 0.2);
+      const dist = rand(30, 70);
+      const dx = Math.cos(angle) * dist;
+      const dy = Math.sin(angle) * dist;
+
+      p.animate([
+        { transform: 'translate(0,0) scale(1)', opacity: 0.9 },
+        { transform: `translate(${dx}px, ${dy}px) scale(0.3)`, opacity: 0 }
+      ], { duration: 520, easing: 'cubic-bezier(.2,.8,.3,1)' });
+
+      setTimeout(() => p.remove(), 540);
+    }
+  }
+
+  function popBubble(bubble, isPearl){
+    if (bubble.dataset.popped) return;
+    bubble.dataset.popped = '1';
+    const rect = bubble.getBoundingClientRect();
+    const stageRect = stage.getBoundingClientRect();
+    const cx = rect.left - stageRect.left + rect.width / 2;
+    const cy = rect.top - stageRect.top + rect.height / 2;
+
+    burst(cx, cy, isPearl ? '#FFD38C' : '#B9F0DF');
+
+    combo++;
+    showCombo();
+    updateScore(isPearl ? 5 : 1);
+
+    bubble.animate([
+      { transform: 'scale(1)', opacity: 1 },
+      { transform: 'scale(1.4)', opacity: 0 }
+    ], { duration: 180, easing: 'ease-out' });
+
+    setTimeout(() => bubble.remove(), 190);
+  }
+
+  function spawnBubble(){
+    if (!running) return;
+    const bubble = document.createElement('div');
+    const isPearl = Math.random() < 0.12;
+    bubble.className = 'bubble' + (isPearl ? ' pearl' : '');
+
+    const size = rand(38, 74);
+    const startX = rand(20, W() - size - 20);
+    bubble.style.width = size + 'px';
+    bubble.style.height = size + 'px';
+    bubble.style.left = startX + 'px';
+    bubble.style.top = H() + size + 'px';
+
+    stage.appendChild(bubble);
+
+    const duration = rand(4200, 6800);
+    const drift = rand(-40, 40);
+
+    const anim = bubble.animate([
+      { top: (H() + size) + 'px', transform: `translateX(0px)`, opacity: 0 },
+      { top: (H() * 0.7) + 'px', opacity: 1, offset: 0.12 },
+      { top: (-size) + 'px', transform: `translateX(${drift}px)`, opacity: 0.85 }
+    ], { duration, easing: 'linear' });
+
+    anim.onfinish = () => { if (bubble.parentNode) bubble.remove(); };
+
+    const handler = (e) => {
+      e.preventDefault();
+      popBubble(bubble, isPearl);
+    };
+    bubble.addEventListener('pointerdown', handler);
+  }
+
+  function scheduleSpawn(){
+    if (!running) return;
+    spawnBubble();
+    const next = rand(380, 780);
+    spawnTimer = setTimeout(scheduleSpawn, next);
+  }
+
+  function maybeShowBreak(){
+    if (!running || breakShown) return;
+    const elapsedMs = Date.now() - sessionStart;
+    if (elapsedMs > 3 * 60 * 1000){
+      breakShown = true;
+      running = false;
+      clearTimeout(spawnTimer);
+      statLine.textContent = `${score} shells collected`;
+      breakOverlay.classList.remove('hidden');
+    }
+  }
+
+  let breakCheckInterval = null;
+
+  function startGame(){
+    welcome.classList.add('hidden');
+    breakOverlay.classList.add('hidden');
+    running = true;
+    sessionStart = Date.now();
+    breakShown = false;
+    scheduleSpawn();
+    clearInterval(breakCheckInterval);
+    breakCheckInterval = setInterval(maybeShowBreak, 5000);
+  }
+
+  document.getElementById('start-btn').addEventListener('click', startGame);
+
+  document.getElementById('continue-btn').addEventListener('click', () => {
+    breakOverlay.classList.add('hidden');
+    running = true;
+    sessionStart = Date.now();
+    breakShown = false;
+    scheduleSpawn();
+  });
+
+  document.getElementById('stop-btn').addEventListener('click', () => {
+    breakOverlay.querySelector('.card').innerHTML =
+      `<h2>🐚 See you next time</h2><p style="margin-bottom:0;">You collected <strong>${score}</strong> shells. Nicely done — thanks for playing.</p>`;
+  });
+
+})();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+</script>
+
+</body>
+</html>
